@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+=============================================================================
+  YouTube to MP3 — Static Site (GitHub Pages compatible)
+  Engine: cobalt (https://github.com/imputnet/cobalt) — open source
+=============================================================================
+  IMPORTANT: YouTube downloading is disabled on api.cobalt.tools (the official
+  instance) due to YouTube's restrictions. This tool uses community-hosted
+  instances instead, and lets the user supply their own instance URL.
+
+  HOW TO SELF-HOST A COBALT INSTANCE (free, ~5 min):
+  ────────────────────────────────────────────────────
+  1. Go to https://railway.app  (free tier available)
+  2. Deploy from: https://github.com/imputnet/cobalt
+  3. Set env var: COBALT_API_URL=https://your-app.up.railway.app/
+  4. Paste that URL into the "Custom Instance" field in this app.
+
+  Or use Docker locally:
+    docker run -p 9000:9000 ghcr.io/imputnet/cobalt:10
+
+  HOW TO ADD/REMOVE INSTANCES:
+  ─────────────────────────────
+  Edit the INSTANCES array below.
+  Community list: https://instances.cobalt.tools/
+=============================================================================
+-->
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>YouTube to MP3 Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#07080f;
+  --glass:rgba(255,255,255,0.04);
+  --bdr:rgba(255,255,255,0.09);
+  --accent:#00e5b0;
+  --accent2:#7c5cfc;
+  --hi:#f0f2ff;
+  --mid:#8890b0;
+  --lo:#3a4060;
+  --danger:#ff4f6a;
+  --warn:#f5a623;
+  --r:18px;--rs:10px;
+  --f:'Syne',sans-serif;
+  --fm:'DM Mono',monospace;
+  --t:.26s cubic-bezier(.4,0,.2,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  background:var(--bg);font-family:var(--f);color:var(--hi);
+  overflow-x:hidden;padding:24px 16px 60px;
+}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 15% 25%,rgba(124,92,252,.13) 0%,transparent 55%),
+    radial-gradient(ellipse 70% 55% at 85% 75%,rgba(0,229,176,.09) 0%,transparent 55%);
+  animation:pulse 9s ease-in-out infinite alternate;
+}
+@keyframes pulse{from{opacity:.65}to{opacity:1}}
+body::after{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:radial-gradient(rgba(255,255,255,.032) 1px,transparent 1px);
+  background-size:30px 30px;
+}
+.wrap{
+  position:relative;z-index:1;
+  display:flex;flex-direction:column;align-items:center;
+  gap:24px;width:100%;
+}
+
+/* HEADER */
+.hdr{text-align:center}
+.eyebrow{
+  font-family:var(--fm);font-size:10px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:10px;
+  opacity:0;animation:up .5s .05s forwards;
+}
+h1{
+  font-size:clamp(1.9rem,5.5vw,2.9rem);font-weight:800;
+  letter-spacing:-.03em;
+  background:linear-gradient(130deg,var(--hi) 40%,var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  opacity:0;animation:up .5s .15s forwards;
+}
+.sub{
+  margin-top:7px;font-size:13.5px;color:var(--mid);
+  opacity:0;animation:up .5s .25s forwards;
+}
+
+/* CARD */
+.card{
+  width:min(580px,95vw);
+  background:var(--glass);
+  border:1px solid var(--bdr);
+  border-radius:var(--r);
+  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  padding:30px 26px;
+  box-shadow:0 8px 40px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.04) inset;
+  opacity:0;animation:up .5s .35s forwards;
+  display:flex;flex-direction:column;gap:0;
+}
+
+/* FIELDS */
+.lbl{
+  font-family:var(--fm);font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--mid);margin-bottom:7px;display:block;
+}
+.row{display:flex;gap:8px;margin-bottom:0}
+input[type=url],input[type=text]{
+  flex:1;min-width:0;
+  background:rgba(255,255,255,.055);
+  border:1px solid var(--bdr);
+  border-radius:var(--rs);padding:12px 14px;
+  font-family:var(--fm);font-size:13px;color:var(--hi);
+  outline:none;transition:border var(--t),box-shadow var(--t);
+  width:100%;
+}
+input::placeholder{color:var(--lo)}
+input:focus{border-color:rgba(0,229,176,.38);box-shadow:0 0 0 3px rgba(0,229,176,.09)}
+input:disabled{opacity:.45}
+
+.btn-convert{
+  position:relative;overflow:hidden;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;border-radius:var(--rs);
+  padding:12px 20px;
+  font-family:var(--f);font-size:14px;font-weight:700;color:#fff;
+  cursor:pointer;white-space:nowrap;
+  box-shadow:0 4px 18px rgba(0,229,176,.22);
+  transition:opacity var(--t),transform var(--t),box-shadow var(--t);
+  flex-shrink:0;
+}
+.btn-convert::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,0);transition:background var(--t)}
+.btn-convert:hover:not(:disabled)::after{background:rgba(255,255,255,.1)}
+.btn-convert:active:not(:disabled){transform:scale(.97)}
+.btn-convert:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+
+/* ADVANCED TOGGLE */
+.adv-toggle{
+  display:inline-flex;align-items:center;gap:5px;
+  font-family:var(--fm);font-size:10.5px;color:var(--mid);
+  cursor:pointer;user-select:none;margin-top:11px;
+  transition:color var(--t);width:fit-content;
+  background:none;border:none;padding:0;
+}
+.adv-toggle:hover{color:var(--accent)}
+.adv-toggle svg{transition:transform var(--t)}
+.adv-toggle.open svg{transform:rotate(180deg)}
+
+/* ADVANCED PANEL */
+.adv-panel{
+  overflow:hidden;
+  max-height:0;
+  transition:max-height .35s var(--t),opacity .25s;
+  opacity:0;
+}
+.adv-panel.open{max-height:160px;opacity:1}
+.adv-inner{padding-top:12px}
+
+.instance-note{
+  font-family:var(--fm);font-size:10.5px;color:var(--mid);
+  line-height:1.65;margin-bottom:8px;
+}
+.instance-note a{color:var(--accent);text-decoration:none}
+.instance-note a:hover{text-decoration:underline}
+
+/* DIVIDER */
+.div{
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);
+  margin:20px 0;
+}
+
+/* STATUS */
+.status{min-height:52px;display:flex;flex-direction:column;align-items:center;gap:11px}
+
+.idle{display:flex;align-items:center;gap:7px;color:var(--lo);font-size:12.5px;font-family:var(--fm)}
+
+.wave{display:flex;align-items:center;gap:3px;height:32px}
+.bar{width:4px;border-radius:2px;background:var(--accent);animation:wv 1.1s ease-in-out infinite}
+.bar:nth-child(1){animation-delay:0s;   height:13px}
+.bar:nth-child(2){animation-delay:.1s;  height:25px}
+.bar:nth-child(3){animation-delay:.2s;  height:17px}
+.bar:nth-child(4){animation-delay:.3s;  height:29px}
+.bar:nth-child(5){animation-delay:.4s;  height:15px}
+.bar:nth-child(6){animation-delay:.5s;  height:27px}
+.bar:nth-child(7){animation-delay:.6s;  height:19px}
+.bar:nth-child(8){animation-delay:.7s;  height:11px}
+@keyframes wv{0%,100%{transform:scaleY(.42);opacity:.5}50%{transform:scaleY(1);opacity:1}}
+
+.stxt{font-family:var(--fm);font-size:11px;color:var(--mid);letter-spacing:.05em;text-align:center}
+
+/* INSTANCE PROGRESS BAR */
+.prog-wrap{width:100%;background:rgba(255,255,255,.06);border-radius:4px;height:3px;overflow:hidden}
+.prog-bar{height:100%;background:var(--accent);border-radius:4px;width:0;transition:width .4s ease}
+
+/* WARNING NOTICE */
+.notice{
+  width:100%;
+  background:rgba(245,166,35,.07);
+  border:1px solid rgba(245,166,35,.22);
+  border-radius:var(--rs);padding:11px 13px;
+  font-family:var(--fm);font-size:11.5px;color:#f5c842;
+  line-height:1.65;display:flex;gap:8px;align-items:flex-start;
+}
+.notice a{color:var(--warn);text-decoration:underline}
+
+/* ERROR */
+.err-box{
+  width:100%;
+  background:rgba(255,79,106,.08);
+  border:1px solid rgba(255,79,106,.25);
+  border-radius:var(--rs);padding:13px 14px;
+  display:flex;gap:9px;align-items:flex-start;
+}
+.err-box svg{flex-shrink:0;margin-top:1px}
+.err-msg{font-family:var(--fm);font-size:12px;color:#ff8fa0;line-height:1.65}
+.err-msg strong{display:block;color:var(--danger);margin-bottom:3px;font-size:13px}
+
+/* SUGGESTION LINKS in error */
+.sugg{display:flex;flex-direction:column;gap:5px;margin-top:9px}
+.sugg a{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:11.5px;color:var(--accent);text-decoration:none;
+  border-bottom:1px solid rgba(0,229,176,.25);padding-bottom:1px;width:fit-content;
+  transition:color var(--t);
+}
+.sugg a:hover{color:#1dffc4}
+
+/* DOWNLOAD PANEL */
+.dl-panel{
+  width:100%;
+  background:rgba(0,229,176,.055);
+  border:1px solid rgba(0,229,176,.18);
+  border-radius:var(--rs);padding:16px;
+  animation:pop .32s cubic-bezier(.34,1.56,.64,1) both;
+}
+@keyframes pop{from{transform:scale(.93);opacity:0}to{transform:scale(1);opacity:1}}
+.dl-meta{display:flex;align-items:flex-start;gap:11px;margin-bottom:13px}
+.dl-icon{
+  flex-shrink:0;width:38px;height:38px;
+  background:rgba(0,229,176,.13);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+}
+.dl-info{flex:1;min-width:0}
+.dl-title{font-size:13.5px;font-weight:600;color:var(--hi);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
+.badge{
+  font-family:var(--fm);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--accent);background:rgba(0,229,176,.1);
+  border:1px solid rgba(0,229,176,.2);border-radius:4px;padding:2px 7px;
+}
+.btn-dl{
+  width:100%;background:var(--accent);border:none;border-radius:var(--rs);
+  padding:12px;font-family:var(--f);font-size:14px;font-weight:700;
+  color:#07080f;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  box-shadow:0 4px 20px rgba(0,229,176,.28);
+  transition:background var(--t),box-shadow var(--t),transform var(--t);
+}
+.btn-dl:hover{background:#1dffc4;box-shadow:0 6px 26px rgba(0,229,176,.42)}
+.btn-dl:active{transform:scale(.98)}
+.dl-note{margin-top:9px;font-family:var(--fm);font-size:10.5px;color:var(--mid);text-align:center;line-height:1.6}
+.dl-note a{color:var(--accent);text-decoration:none}
+.dl-note a:hover{text-decoration:underline}
+
+/* FOOTER */
+.footer{
+  font-size:10.5px;color:var(--lo);text-align:center;
+  font-family:var(--fm);line-height:1.9;
+  opacity:0;animation:up .5s .6s forwards;
+}
+.footer a{color:var(--mid);text-decoration:none}
+.footer a:hover{color:var(--accent)}
+
+.hidden{display:none!important}
+@keyframes up{from{opacity:0;transform:translateY(11px)}to{opacity:1;transform:none}}
+
+@media(max-width:460px){
+  .card{padding:20px 14px}
+  .row{flex-direction:column}
+  .btn-convert{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hdr">
+    <p class="eyebrow">Free · No Sign-up · Open Source Engine</p>
+    <h1>YouTube to MP3</h1>
+    <p class="sub">Paste any YouTube URL — download the audio in seconds.</p>
+  </header>
+
+  <main class="card">
+
+    <!-- URL ROW -->
+    <label class="lbl" for="urlInput">YouTube URL</label>
+    <div class="row">
+      <input id="urlInput" type="url"
+        placeholder="https://www.youtube.com/watch?v=…"
+        autocomplete="off" spellcheck="false"/>
+      <button id="btnConvert" class="btn-convert" onclick="handleConvert()">Convert</button>
+    </div>
+
+    <!-- ADVANCED: custom instance -->
+    <button class="adv-toggle" id="advToggle" onclick="toggleAdv()" type="button">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <polyline points="6 9 12 15 18 9"/>
+      </svg>
+      Advanced — use your own cobalt instance
+    </button>
+
+    <div class="adv-panel" id="advPanel">
+      <div class="adv-inner">
+        <p class="instance-note">
+          The official cobalt.tools instance has disabled YouTube. Paste a
+          self-hosted or community instance URL below, or leave blank to try
+          the built-in list.<br/>
+          Self-host in 5 min on Railway: <a href="https://github.com/imputnet/cobalt" target="_blank" rel="noopener">github.com/imputnet/cobalt</a>
+        </p>
+        <label class="lbl" for="customInstance">Custom instance URL (optional)</label>
+        <input id="customInstance" type="url"
+          placeholder="https://your-cobalt-instance.up.railway.app/"/>
+      </div>
+    </div>
+
+    <div class="div"></div>
+
+    <!-- STATUS -->
+    <div class="status" id="statusArea">
+
+      <div id="sIdle" class="idle">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 8v4l3 3"/>
+        </svg>
+        Paste a URL above and hit Convert
+      </div>
+
+      <div id="sLoad" class="hidden">
+        <div class="wave">
+          <div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div>
+        </div>
+        <p id="loadTxt" class="stxt">Initialising…</p>
+        <div class="prog-wrap"><div class="prog-bar" id="progBar"></div></div>
+      </div>
+
+      <div id="sErr" class="err-box hidden">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+          stroke="#ff4f6a" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span class="err-msg" id="errMsg">Error.</span>
+      </div>
+
+      <div id="sDL" class="dl-panel hidden">
+        <div class="dl-meta">
+          <div class="dl-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+              stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round">
+              <path d="M9 18V5l12-2v13"/>
+              <circle cx="6" cy="18" r="3"/>
+              <circle cx="18" cy="16" r="3"/>
+            </svg>
+          </div>
+          <div class="dl-info">
+            <div class="dl-title" id="dlTitle">Audio ready</div>
+            <span class="badge">MP3 · Best quality</span>
+          </div>
+        </div>
+        <button class="btn-dl" onclick="triggerDownload()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Download MP3
+        </button>
+        <p class="dl-note">
+          If the download doesn't start automatically,
+          <a id="dlDirect" href="#" target="_blank" rel="noopener">open audio link directly</a>.
+        </p>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="footer">
+    Powered by <a href="https://github.com/imputnet/cobalt" target="_blank" rel="noopener">cobalt (open source)</a>
+    &nbsp;·&nbsp; Personal use only
+    &nbsp;·&nbsp; <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Respect YouTube ToS</a>
+  </footer>
+</div>
+
+<a id="hiddenA" style="display:none" aria-hidden="true"></a>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   YouTube → MP3 converter
+   Engine: cobalt open-source API (https://github.com/imputnet/cobalt)
+
+   NOTE: api.cobalt.tools (official) has disabled YouTube due to
+   maintenance costs. This app uses community instances instead,
+   and supports a custom instance URL for self-hosters.
+═══════════════════════════════════════════════════════════════ */
+
+/* ── COMMUNITY INSTANCES ───────────────────────────────────────
+   Tried in order. Skip any that are down or CORS-blocked.
+   Update this list from: https://instances.cobalt.tools/
+   Community instances self-host cobalt and may still allow YouTube.
+──────────────────────────────────────────────────────────────── */
+const INSTANCES = [
+  // DO NOT include api.cobalt.tools — YouTube is disabled there
+  'https://cobalt.lunar.icu/',
+  'https://cobalt.api.timelessnesses.me/',
+  'https://cob.frech.dev/',
+  'https://cobalt.uli.rocks/',
+  'https://cobalt.privacyredirect.com/',
+  'https://cobalt.canine.tools/',
+  'https://dl.drgon.de/',
+];
+
+/* ── COBALT ERROR CODE → HUMAN MESSAGE ── */
+const ERR_MAP = {
+  'content.too_long':          'Video is too long for conversion.',
+  'content.video.unavailable': 'Video is unavailable or private.',
+  'content.video.age':         'Video is age-restricted.',
+  'content.video.live':        'Live streams cannot be converted.',
+  'service.quota':             'This instance is rate-limited. Try another.',
+  'link.invalid':              'Invalid YouTube URL.',
+  'youtube.login':             'This instance has disabled YouTube (like the official one). Try a different instance or self-host.',
+  'youtube.age':               'YouTube requires sign-in for this video.',
+  'fetch.fail':                'Could not reach YouTube. The instance may be blocked.',
+};
+
+/* ── STATE ── */
+let dlURL   = null;
+let dlName  = '';
+
+/* ── DOM ── */
+const $       = id => document.getElementById(id);
+const urlInp  = $('urlInput');
+const custInp = $('customInstance');
+const btnConv = $('btnConvert');
+const sIdle   = $('sIdle');
+const sLoad   = $('sLoad');
+const sErr    = $('sErr');
+const sDL     = $('sDL');
+const loadTxt = $('loadTxt');
+const progBar = $('progBar');
+const errMsg  = $('errMsg');
+let   advOpen = false;
+
+/* ── ADVANCED PANEL ── */
+function toggleAdv() {
+  advOpen = !advOpen;
+  $('advToggle').classList.toggle('open', advOpen);
+  $('advPanel').classList.toggle('open', advOpen);
+}
+
+/* ── HELPERS ── */
+function extractId(raw) {
+  const s = raw.trim();
+  let m = s.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  if (m) return m[1];
+  m = s.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|(?:embed|v|shorts|live)\/))([ a-zA-Z0-9_-]{11})/);
+  if (m) return m[1].trim();
+  return null;
+}
+
+function forceHttps(u) {
+  return typeof u === 'string' ? u.replace(/^http:\/\//i, 'https://') : u;
+}
+
+function show(el) {
+  [sIdle, sLoad, sErr, sDL].forEach(e => e.classList.add('hidden'));
+  el.classList.remove('hidden');
+}
+
+function setStatus(msg, pct) {
+  loadTxt.textContent = msg;
+  if (pct !== undefined) progBar.style.width = pct + '%';
+}
+
+function showError(title, detail = '', ytUrl = '') {
+  let html = `<strong>${title}</strong>${detail}`;
+  html += `<div class="sugg">`;
+  if (ytUrl) {
+    html += `<a href="https://cobalt.tools/#${encodeURIComponent(ytUrl)}"
+      target="_blank" rel="noopener">↗ Try on cobalt.tools directly</a>`;
+  }
+  html += `<a href="https://github.com/imputnet/cobalt/blob/main/docs/instances.md"
+    target="_blank" rel="noopener">↗ Browse community instances you can self-host</a>`;
+  html += `</div>`;
+  errMsg.innerHTML = html;
+  show(sErr);
+  unlock();
+}
+
+function lock()   { btnConv.disabled = urlInp.disabled = custInp.disabled = true  }
+function unlock() { btnConv.disabled = urlInp.disabled = custInp.disabled = false }
+
+async function tfetch(url, opts = {}, ms = 15000) {
+  const ac = new AbortController();
+  const t  = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, { ...opts, signal: ac.signal });
+    clearTimeout(t);
+    return r;
+  } catch(e) { clearTimeout(t); throw e; }
+}
+
+/* ── COBALT API CALL ───────────────────────────────────────────
+   cobalt v10 POST format.
+   Throws on network error, non-2xx, or cobalt error status.
+──────────────────────────────────────────────────────────────── */
+async function callCobalt(instanceUrl, youtubeUrl) {
+  // Normalise: ensure trailing slash
+  const base = instanceUrl.replace(/\/?$/, '/');
+
+  const res = await tfetch(base, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({
+      url:          youtubeUrl,
+      downloadMode: 'audio',
+      audioFormat:  'mp3',
+      audioBitrate: '320',
+    }),
+  }, 15000);
+
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const data = await res.json();
+
+  if (data.status === 'error') {
+    const code = data.error?.code || 'unknown';
+    throw new Error(ERR_MAP[code] || `Cobalt error: ${code}`);
+  }
+
+  // picker = playlist; take first audio item
+  if (data.status === 'picker' && Array.isArray(data.picker)) {
+    const item = data.picker.find(p => p.type === 'audio') || data.picker[0];
+    if (item?.url) return { url: forceHttps(item.url), title: item.title || '' };
+  }
+
+  if (data.url) {
+    return {
+      url:   forceHttps(data.url),
+      title: data.filename || '',
+    };
+  }
+
+  throw new Error('Unexpected cobalt response format.');
+}
+
+/* ── WATERFALL ─────────────────────────────────────────────────
+   Order:
+   1. Custom instance (if user provided one) — tried first, error is fatal
+   2. Each built-in community instance
+   Progress bar advances as instances are tried.
+──────────────────────────────────────────────────────────────── */
+async function resolveMP3(videoId) {
+  const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+  // Build the list: custom instance goes first if provided
+  const custom  = custInp.value.trim();
+  const list    = custom ? [custom, ...INSTANCES] : INSTANCES;
+  const total   = list.length;
+  const errors  = [];
+
+  for (let i = 0; i < total; i++) {
+    const inst  = list[i];
+    const isCustom = i === 0 && custom;
+    const label = isCustom
+      ? 'your custom instance'
+      : `instance ${i + 1 - (custom ? 1 : 0)} of ${total - (custom ? 1 : 0)}`;
+
+    setStatus(`Trying ${label}…`, Math.round((i / total) * 80));
+
+    try {
+      console.info(`[yt-mp3] Trying: ${inst}`);
+      const result = await callCobalt(inst, ytUrl);
+      console.info(`[yt-mp3] ✓ ${inst}`);
+      setStatus('Got audio link!', 100);
+      return result;
+    } catch(err) {
+      console.warn(`[yt-mp3] ✗ ${inst}:`, err.message);
+      errors.push(`[${new URL(inst).hostname}] ${err.message}`);
+
+      // If custom instance fails — surface the exact error immediately
+      if (isCustom) {
+        throw new Error(`Your custom instance failed: ${err.message}`);
+      }
+
+      // Hard cobalt errors (not network) — no point trying more instances
+      const isFatal = err.message.includes('unavailable') ||
+                      err.message.includes('private')      ||
+                      err.message.includes('age-restrict') ||
+                      err.message.includes('live stream');
+      if (isFatal) throw err;
+    }
+  }
+
+  // All failed
+  throw new Error(
+    'No working cobalt instance found.\n' +
+    'Tip: self-host cobalt for a reliable private instance.\n' +
+    errors.slice(0, 4).join('\n')
+  );
+}
+
+/* ── MAIN HANDLER ── */
+async function handleConvert() {
+  const raw = urlInp.value.trim();
+  if (!raw) { showError('Please paste a YouTube URL first.'); return; }
+
+  const videoId = extractId(raw);
+  if (!videoId) {
+    showError('Unrecognised URL format.',
+      ' Accepted: youtube.com/watch?v=…, youtu.be/…, youtube.com/shorts/…');
+    return;
+  }
+
+  lock();
+  dlURL = null;
+  progBar.style.width = '0%';
+  show(sLoad);
+  setStatus('Starting…', 5);
+
+  try {
+    const { url, title } = await resolveMP3(videoId);
+
+    dlURL  = url;
+    dlName = title || `YouTube_${videoId}`;
+
+    $('dlTitle').textContent = dlName;
+    $('dlTitle').title       = dlName;
+    $('dlDirect').href       = dlURL;
+
+    setStatus('Preparing…', 100);
+    await new Promise(r => setTimeout(r, 300));
+    show(sDL);
+    unlock();
+
+  } catch(err) {
+    console.error('[yt-mp3]', err);
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    showError('Conversion failed.', `<br/>${err.message}`, ytUrl);
+  }
+}
+
+/* ── DOWNLOAD ── */
+function triggerDownload() {
+  if (!dlURL) return;
+  const safe = dlName
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
+    .replace(/\s+/g, '_').slice(0, 100) || 'audio';
+  const a = $('hiddenA');
+  a.href = dlURL; a.download = `${safe}.mp3`; a.click();
+}
+
+/* ── UX ── */
+urlInp.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !btnConv.disabled) handleConvert();
+});
+urlInp.addEventListener('input', () => {
+  if (!sErr.classList.contains('hidden') || !sDL.classList.contains('hidden'))
+    show(sIdle);
+});
+</script>
+</body>
+</html>
